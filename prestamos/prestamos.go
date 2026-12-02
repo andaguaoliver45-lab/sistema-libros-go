@@ -3,34 +3,68 @@ package prestamos
 
 import (
 	"errors"
-
-	"biblioteca/libros"
+	"fmt"
 )
 
-type Prestamo struct {
-	ID      int
-	LibroID int
-	Usuario string
-	Dias    int
-	Estado  string
+const (
+	EstadoActivo   = "activo"
+	EstadoDevuelto = "devuelto"
+)
+
+var (
+	ErrNoDisponible  = errors.New("el libro no está disponible")
+	ErrUsuarioVacio  = errors.New("el usuario no puede estar vacío")
+	ErrDiasInvalidos = errors.New("los días deben ser mayores a 0")
+	ErrYaDevuelto    = errors.New("el préstamo ya fue devuelto")
+)
+
+// Prestable es una INTERFAZ: define lo mínimo que un préstamo necesita
+// de un libro. Cualquier tipo con estos métodos la cumple (en Go es implícito),
+// por eso libros.Libro funciona sin que este paquete importe a libros.
+type Prestable interface {
+	ID() int
+	Titulo() string
+	Disponible() bool
 }
 
-// Prestar devuelve dos valores: el préstamo creado y un error si el libro no está disponible.
-func Prestar(catalogo []libros.Libro, id int, libroID int, usuario string, dias int) (Prestamo, error) {
-	l, ok := libros.Buscar(catalogo, libroID)
-	if !ok {
-		return Prestamo{}, errors.New("el libro no existe")
+// Prestamo tiene campos privados; solo se crea con Prestar.
+type Prestamo struct {
+	id      int
+	libroID int
+	usuario string
+	dias    int
+	estado  string
+}
+
+// Getters
+func (p Prestamo) ID() int         { return p.id }
+func (p Prestamo) LibroID() int    { return p.libroID }
+func (p Prestamo) Usuario() string { return p.usuario }
+func (p Prestamo) Dias() int       { return p.dias }
+func (p Prestamo) Estado() string  { return p.estado }
+
+// Prestar valida los datos y devuelve el préstamo, o un error si algo falla.
+func Prestar(id int, libro Prestable, usuario string, dias int) (Prestamo, error) {
+	if usuario == "" {
+		return Prestamo{}, ErrUsuarioVacio
 	}
-	if !l.Disponible {
-		return Prestamo{}, errors.New("el libro no está disponible: " + l.Titulo)
+	if dias <= 0 {
+		return Prestamo{}, ErrDiasInvalidos
 	}
-	return Prestamo{ID: id, LibroID: libroID, Usuario: usuario, Dias: dias, Estado: "activo"}, nil
+	if !libro.Disponible() {
+		return Prestamo{}, fmt.Errorf("%q: %w", libro.Titulo(), ErrNoDisponible)
+	}
+	return Prestamo{id: id, libroID: libro.ID(), usuario: usuario, dias: dias, estado: EstadoActivo}, nil
 }
 
 // Devolver devuelve una COPIA del préstamo marcada como devuelta.
-func Devolver(p Prestamo) Prestamo {
-	p.Estado = "devuelto"
-	return p
+// Si ya estaba devuelto, retorna ErrYaDevuelto.
+func Devolver(p Prestamo) (Prestamo, error) {
+	if p.estado == EstadoDevuelto {
+		return Prestamo{}, ErrYaDevuelto
+	}
+	p.estado = EstadoDevuelto
+	return p, nil
 }
 
 // Multa es un closure: devuelve una función que calcula la multa con la tarifa dada.
