@@ -8,7 +8,7 @@ import (
 
 // Activos devuelve los préstamos que aún no se devuelven.
 func Activos(ps []prestamos.Prestamo) []prestamos.Prestamo {
-	return funcional.Filter(ps, func(p prestamos.Prestamo) bool { return p.Estado == "activo" })
+	return funcional.Filter(ps, func(p prestamos.Prestamo) bool { return p.Estado() == prestamos.EstadoActivo })
 }
 
 // TotalMultas aplica la función de multa a cada retraso y suma todo (Map + Reduce).
