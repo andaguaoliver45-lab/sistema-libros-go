@@ -21,3 +21,7 @@ Solo librería estándar de Go (`fmt`, `errors`). No se usan paquetes de tercero
 ```bash
 go run .
 ```
+## Conceptos aplicados (Paso 2)
+- **Encapsulación:** campos privados con getters y constructores que validan (`libros.Nuevo`).
+- **Interfaces:** `prestamos.Prestable` y `lectura.Leible`, que `libros.Libro` cumple sin declararlo.
+- **Manejo de errores:** errores propios (`ErrNoEncontrado`, `ErrNoDisponible`...) comparados con `errors.Is`.
