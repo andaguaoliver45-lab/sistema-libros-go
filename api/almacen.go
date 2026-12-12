@@ -6,7 +6,6 @@ import (
 	"slices"
 	"sync"
 
-	"biblioteca/funcional"
 	"biblioteca/libros"
 	"biblioteca/prestamos"
 	"biblioteca/reportes"
@@ -16,6 +15,8 @@ var ErrPrestamoNoEncontrado = errors.New("préstamo no encontrado")
 
 // Almacen guarda el estado compartido. El RWMutex protege el acceso
 // cuando varias solicitudes llegan al mismo tiempo (concurrencia).
+// El catálogo y los préstamos se MUTAN en el lugar con métodos de
+// receptor puntero (POO), siempre dentro del Lock.
 type Almacen struct {
 	mu                sync.RWMutex
 	catalogo          []libros.Libro
@@ -32,12 +33,24 @@ func NuevoAlmacen() *Almacen {
 	}
 }
 
+// indiceLibro devuelve la posición del libro en el catálogo (o error).
+// Solo se llama con el mutex ya tomado.
+func (a *Almacen) indiceLibro(id int) (int, error) {
+	i := slices.IndexFunc(a.catalogo, func(l libros.Libro) bool { return l.ID() == id })
+	if i < 0 {
+		return -1, libros.ErrNoEncontrado
+	}
+	return i, nil
+}
+
 // ---- Lecturas (RLock: muchos lectores a la vez) ----
 
+// Catalogo devuelve una COPIA del slice. Como Libro guarda solo valores
+// (sin punteros), la copia es independiente y no hay carrera de datos.
 func (a *Almacen) Catalogo() []libros.Libro {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	return a.catalogo
+	return slices.Clone(a.catalogo)
 }
 
 func (a *Almacen) BuscarLibro(id int) (libros.Libro, error) {
@@ -73,7 +86,7 @@ func (a *Almacen) AgregarLibro(titulo, autor, genero string, paginas int) (libro
 	if err != nil {
 		return libros.Libro{}, err
 	}
-	a.catalogo = append(slices.Clone(a.catalogo), l)
+	a.catalogo = append(a.catalogo, l)
 	a.sigLibroID++
 	return l, nil
 }
@@ -81,30 +94,24 @@ func (a *Almacen) AgregarLibro(titulo, autor, genero string, paginas int) (libro
 func (a *Almacen) ActualizarLibro(id int, titulo, autor, genero string, paginas int) (libros.Libro, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	actual, err := libros.Buscar(a.catalogo, id)
+	i, err := a.indiceLibro(id)
 	if err != nil {
 		return libros.Libro{}, err
 	}
-	nuevo, err := libros.Nuevo(id, titulo, autor, genero, paginas, actual.Disponible())
-	if err != nil {
+	if err := a.catalogo[i].Actualizar(titulo, autor, genero, paginas); err != nil {
 		return libros.Libro{}, err
 	}
-	a.catalogo = funcional.Map(a.catalogo, func(l libros.Libro) libros.Libro {
-		if l.ID() == id {
-			return nuevo
-		}
-		return l
-	})
-	return nuevo, nil
+	return a.catalogo[i], nil
 }
 
 func (a *Almacen) EliminarLibro(id int) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if _, err := libros.Buscar(a.catalogo, id); err != nil {
+	i, err := a.indiceLibro(id)
+	if err != nil {
 		return err
 	}
-	a.catalogo = funcional.Filter(a.catalogo, func(l libros.Libro) bool { return l.ID() != id })
+	a.catalogo = slices.Delete(a.catalogo, i, i+1)
 	return nil
 }
 
@@ -114,16 +121,18 @@ func (a *Almacen) EliminarLibro(id int) error {
 func (a *Almacen) Prestar(libroID int, usuario string, dias int) (prestamos.Prestamo, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	libro, err := libros.Buscar(a.catalogo, libroID)
+	i, err := a.indiceLibro(libroID)
 	if err != nil {
 		return prestamos.Prestamo{}, err
 	}
-	p, err := prestamos.Prestar(a.sigPrestamoID, libro, usuario, dias)
+	p, err := prestamos.Prestar(a.sigPrestamoID, a.catalogo[i], usuario, dias)
 	if err != nil {
 		return prestamos.Prestamo{}, err
 	}
-	a.catalogo = libros.CambiarDisponibilidad(a.catalogo, libroID, false)
-	a.registroPrestamos = append(slices.Clone(a.registroPrestamos), p)
+	if err := a.catalogo[i].MarcarPrestado(); err != nil {
+		return prestamos.Prestamo{}, err
+	}
+	a.registroPrestamos = append(a.registroPrestamos, p)
 	a.sigPrestamoID++
 	return p, nil
 }
@@ -131,19 +140,16 @@ func (a *Almacen) Prestar(libroID int, usuario string, dias int) (prestamos.Pres
 func (a *Almacen) Devolver(prestamoID int) (prestamos.Prestamo, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	for i, p := range a.registroPrestamos {
-		if p.ID() != prestamoID {
-			continue
-		}
-		dev, err := prestamos.Devolver(p)
-		if err != nil {
-			return prestamos.Prestamo{}, err
-		}
-		nuevos := slices.Clone(a.registroPrestamos)
-		nuevos[i] = dev
-		a.registroPrestamos = nuevos
-		a.catalogo = libros.CambiarDisponibilidad(a.catalogo, p.LibroID(), true)
-		return dev, nil
+	i := slices.IndexFunc(a.registroPrestamos, func(p prestamos.Prestamo) bool { return p.ID() == prestamoID })
+	if i < 0 {
+		return prestamos.Prestamo{}, ErrPrestamoNoEncontrado
 	}
-	return prestamos.Prestamo{}, ErrPrestamoNoEncontrado
+	if err := a.registroPrestamos[i].Devolver(); err != nil {
+		return prestamos.Prestamo{}, err
+	}
+	// Si el libro ya fue eliminado del catálogo, no hay nada que liberar.
+	if j, err := a.indiceLibro(a.registroPrestamos[i].LibroID()); err == nil {
+		_ = a.catalogo[j].MarcarDisponible()
+	}
+	return a.registroPrestamos[i], nil
 }
