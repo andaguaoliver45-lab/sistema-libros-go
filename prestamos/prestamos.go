@@ -67,6 +67,16 @@ func Devolver(p Prestamo) (Prestamo, error) {
 	return p, nil
 }
 
+// Devolver (método) muta el préstamo: lo marca como devuelto.
+// Si ya estaba devuelto, retorna ErrYaDevuelto.
+func (p *Prestamo) Devolver() error {
+	if p.estado == EstadoDevuelto {
+		return ErrYaDevuelto
+	}
+	p.estado = EstadoDevuelto
+	return nil
+}
+
 // Multa es un closure: devuelve una función que calcula la multa con la tarifa dada.
 func Multa(tarifaPorDia float64) func(diasRetraso int) float64 {
 	return func(diasRetraso int) float64 {

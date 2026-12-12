@@ -21,14 +21,14 @@ func NuevoServidor(a *Almacen) *Servidor {
 // Rutas registra los 8 servicios web.
 func (s *Servidor) Rutas() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /libros", s.listarLibros)                        // 1
-	mux.HandleFunc("GET /libros/{id}", s.obtenerLibro)                   // 2
-	mux.HandleFunc("POST /libros", s.crearLibro)                         // 3
-	mux.HandleFunc("PUT /libros/{id}", s.actualizarLibro)                // 4
-	mux.HandleFunc("DELETE /libros/{id}", s.eliminarLibro)               // 5
-	mux.HandleFunc("POST /prestamos", s.crearPrestamo)                   // 6
-	mux.HandleFunc("POST /prestamos/{id}/devolver", s.devolverPrestamo)  // 7
-	mux.HandleFunc("GET /reportes", s.reporte)                           // 8
+	mux.HandleFunc("GET /libros", s.listarLibros)                       // 1
+	mux.HandleFunc("GET /libros/{id}", s.obtenerLibro)                  // 2
+	mux.HandleFunc("POST /libros", s.crearLibro)                        // 3
+	mux.HandleFunc("PUT /libros/{id}", s.actualizarLibro)               // 4
+	mux.HandleFunc("DELETE /libros/{id}", s.eliminarLibro)              // 5
+	mux.HandleFunc("POST /prestamos", s.crearPrestamo)                  // 6
+	mux.HandleFunc("POST /prestamos/{id}/devolver", s.devolverPrestamo) // 7
+	mux.HandleFunc("GET /reportes", s.reporte)                          // 8
 	return mux
 }
 

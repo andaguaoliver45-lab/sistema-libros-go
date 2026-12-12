@@ -47,10 +47,10 @@ func (a *Almacen) BuscarLibro(id int) (libros.Libro, error) {
 }
 
 type Resumen struct {
-	TotalLibros      int `json:"total_libros"`
+	TotalLibros       int `json:"total_libros"`
 	LibrosDisponibles int `json:"libros_disponibles"`
-	PrestamosTotales int `json:"prestamos_totales"`
-	PrestamosActivos int `json:"prestamos_activos"`
+	PrestamosTotales  int `json:"prestamos_totales"`
+	PrestamosActivos  int `json:"prestamos_activos"`
 }
 
 func (a *Almacen) Resumen() Resumen {
