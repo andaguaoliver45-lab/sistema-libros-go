@@ -67,7 +67,10 @@ func codigoHTTP(err error) int {
 	switch {
 	case errors.Is(err, libros.ErrNoEncontrado), errors.Is(err, ErrPrestamoNoEncontrado):
 		return http.StatusNotFound // 404
-	case errors.Is(err, prestamos.ErrNoDisponible), errors.Is(err, prestamos.ErrYaDevuelto):
+	case errors.Is(err, prestamos.ErrNoDisponible),
+		errors.Is(err, prestamos.ErrYaDevuelto),
+		errors.Is(err, libros.ErrYaPrestado),
+		errors.Is(err, libros.ErrYaDisponible):
 		return http.StatusConflict // 409
 	default:
 		return http.StatusBadRequest // 400
